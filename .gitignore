@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+.venv*/
+node_modules/
+app/build/
+app/web/dist/
+data/
+*.wav
+*.m4a
+*.apk
+*.keystore
