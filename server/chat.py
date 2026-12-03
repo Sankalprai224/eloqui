@@ -3,18 +3,17 @@ sudo; it can read and edit only its prep folder. One reply is produced at a time
 """
 
 import datetime
-import json
 import queue
 import re
 import subprocess
 import threading
 import time
 
+import ai
 import prep_db
 
 MAX_TEXT = 8000
 IDLE_SECONDS = 55 * 60
-RUNNER = ["sudo", "-n", "-u", "prep", "/opt/claude/chat.sh"]
 FOLDER = "/home/prep/prep"
 
 ROLES = {
@@ -57,39 +56,8 @@ def now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
 
 
-def run_claude(prompt: str, session: str | None, track: str, on_text) -> str:
-    """Stream one reply, calling on_text with everything so far. Returns the
-    Claude session id, which continues this chat next time."""
-    command = [*RUNNER, "--append-system-prompt", system_prompt(track)]
-    if session:
-        command += ["--resume", session]
-    process = subprocess.Popen(
-        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
-    )
-    process.stdin.write(prompt)
-    process.stdin.close()
-    text, noise, result = "", [], None
-    for line in process.stdout:
-        try:
-            event = json.loads(line)
-        except ValueError:
-            noise.append(line)
-            continue
-        if event.get("type") == "stream_event":
-            inner = event["event"]
-            if inner.get("type") == "content_block_start" and text and inner["content_block"]["type"] == "text":
-                text += "\n\n"
-            elif inner.get("type") == "content_block_delta" and inner["delta"].get("type") == "text_delta":
-                text += inner["delta"]["text"]
-                on_text(text)
-        elif event.get("type") == "result":
-            result = event
-    process.wait()
-    if result is None or result.get("is_error"):
-        detail = (result or {}).get("result") or "".join(noise)
-        raise RuntimeError(f"claude failed ({process.returncode}): {str(detail)[-500:]}")
-    on_text(text or str(result.get("result", "")))
-    return result["session_id"]
+def run_model(prompt: str, session: str | None, track: str, on_text) -> str:
+    return ai.stream(prompt, session, system_prompt(track), on_text)
 
 
 def write_progress(track: str, text: str) -> None:
@@ -113,7 +81,7 @@ def progress_text(db: prep_db.Database, track: str) -> str:
 
 
 class Chats:
-    def __init__(self, store, runner=run_claude, progress=write_progress):
+    def __init__(self, store, runner=run_model, progress=write_progress):
         self.store = store
         self.db = store.db
         self.runner = runner

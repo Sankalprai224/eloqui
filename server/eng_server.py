@@ -34,6 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import ai
 import chat
 import prep_db
 import sync
@@ -41,7 +42,6 @@ from transcriber import check_quotes, cli, metrics
 
 MAX_BYTES = 50 * 1024 * 1024
 RECORDING_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
-REVIEW_TIMEOUT = 300
 
 MAX_MISTAKES = 20
 
@@ -83,20 +83,8 @@ def spoken_text(folder: Path) -> str:
     return lines[1].strip() if len(lines) > 1 else ""
 
 
-def ask_claude(prompt: str, cwd: Path) -> list[dict]:
-    cwd.mkdir(parents=True, exist_ok=True)  # empty: no project files or settings
-    done = subprocess.run(
-        ["claude", "-p", "--tools", "", "--model", "sonnet", "--output-format", "json",
-         "--json-schema", json.dumps(REVIEW_SCHEMA)],
-        input=prompt, cwd=cwd, capture_output=True, text=True, timeout=REVIEW_TIMEOUT,
-    )
-    try:
-        reply = json.loads(done.stdout)
-        if done.returncode == 0 and not reply.get("is_error"):
-            return reply["structured_output"]["mistakes"]
-    except (ValueError, KeyError, TypeError):
-        pass
-    raise RuntimeError(f"claude failed ({done.returncode}): {(done.stderr or done.stdout)[-500:]}")
+def judge(prompt: str, cwd: Path) -> list[dict]:
+    return ai.structured(prompt, REVIEW_SCHEMA, cwd).get("mistakes", [])
 
 
 def accepted(mistakes: list[dict], transcript: str) -> list[dict]:
@@ -120,7 +108,7 @@ def review_text(mistakes: list[dict]) -> str:
 
 
 class Store:
-    def __init__(self, root: Path, judge=ask_claude):
+    def __init__(self, root: Path, judge=judge):
         self.root = root
         self.judge = judge
         self.jobs: queue.Queue[str] = queue.Queue()

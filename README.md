@@ -76,6 +76,23 @@ address (`100.x.y.z:8765`) and key.
 Only text is sent, into `english/` and `interview/`. The server refuses to push to
 a public repository.
 
+## Choosing the model
+
+Eloqui works with **Claude only**, through Claude Code on your server, using your
+own token. The default model is Sonnet. To use another Claude model:
+
+```bash
+echo 'ELOQUI_MODEL=opus' > ~/.eloqui.conf
+systemctl --user restart eng
+```
+
+Bigger models use up your plan's limits faster.
+
+Other AI tools are not supported. Everything specific to Claude Code is in
+`server/ai.py` (with the chat's limits in `server/chat.sh`); a connector for
+another tool must keep the same limits: no commands, and no access outside the
+chat user's folder. The app needs no change.
+
 ## Privacy and safety
 
 - Recordings stay on your server. Transcripts and chats go to Anthropic (Claude);

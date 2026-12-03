@@ -5,6 +5,9 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 [ -f "$HOME/.claude-token" ] && . "$HOME/.claude-token"
 . "$HOME/.eng-key"
 export ENG_KEY
+if [ -f "$HOME/.eloqui.conf" ]; then
+    set -a; . "$HOME/.eloqui.conf"; set +a   # for example: ELOQUI_MODEL=opus
+fi
 if [ -f "$HOME/.eng-sync" ]; then
     . "$HOME/.eng-sync"
     export PREP_REPO
